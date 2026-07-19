@@ -1,6 +1,30 @@
 #!/bin/sh
 set -e
 
+# usage: file_env VAR [DEFAULT]
+#    ie: file_env 'XYZ_PASSWORD' 'example'
+# (will allow for "$XYZ_PASSWORD_FILE" to fill in the value of
+# "$XYZ_PASSWORD" from a file, especially for Docker's secrets feature)
+file_env() {
+  var="$1"
+  fileVar="${var}_FILE"
+  def="${2:-}"
+  eval "varVal=\${$var:-}"
+  eval "fileVarVal=\${$fileVar:-}"
+  if [ -n "$varVal" ] && [ -n "$fileVarVal" ]; then
+    printf >&2 'error: both %s and %s are set (but are exclusive)\n' "$var" "$fileVar"
+    exit 1
+  fi
+  val="$def"
+  if [ -n "$varVal" ]; then
+    val="$varVal"
+  elif [ -n "$fileVarVal" ]; then
+    val="$(cat "$fileVarVal")"
+  fi
+  export "$var"="$val"
+  unset "$fileVar"
+}
+
 log() {
   echo "BookOrbit startup: $*" >&2
 }
@@ -102,6 +126,16 @@ auto_old_space_size_mb() {
 
   echo "$heap_mb"
 }
+
+# Allow these variables to be set via appending '_FILE'
+file_env 'JWT_SECRET'
+file_env 'SETUP_BOOTSTRAP_TOKEN'
+file_env 'POSTGRES_USER'
+file_env 'POSTGRES_PASSWORD'
+file_env 'POSTGRES_DB'
+file_env 'DATABASE_URL'
+file_env 'EMAIL_ENCRYPTION_KEY'
+file_env 'MIGRATION_ENCRYPTION_KEY'
 
 # Percent-encode a single URL component so credentials containing reserved
 # characters (#, /, ?, @, :, spaces, ...) don't corrupt the DATABASE_URL.
